@@ -261,20 +261,20 @@ class MonitorNUT(Monitor):
         status_tokens = ups_status.split()
         ok = True
         message: list[str] = []
+        if "RB" in status_tokens:
+            message.append("battery needs replacing!")
+            ok = False
         if "OB" in status_tokens:
             message.append("UPS is on battery")
             ok = False
         if "OL" in status_tokens:
             message.append("online")
-        if "RB" in status_tokens:
-            message.append("battery needs replacing!")
-            ok = False
         if "ups.load" in info:
             message.append(f"load: {info['ups.load']}%")
         if "battery.charge" in info:
-            message.append(f"charge: {info['battery.charge']}")
+            message.append(f"charge: {info['battery.charge']}%")
         if "battery.runtime" in info:
-            message.append(f"runtime: {info['battery.runtime']}")
+            message.append(f"runtime: {info['battery.runtime']}s")
 
         message_str = "; ".join(message)
         if ok:
