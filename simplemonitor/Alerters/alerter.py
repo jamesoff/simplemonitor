@@ -298,6 +298,12 @@ class Alerter:
             )
             return AlertType.NONE
 
+        if monitor.skipped():
+            self.alerter_logger.debug(
+                "not alerting for %s: monitor skipped", monitor.name
+            )
+            return AlertType.NONE
+
         if self.urgent and not monitor.urgent:
             self.alerter_logger.debug(
                 "not alerting for %s: alerter is urgent and monitor is not",

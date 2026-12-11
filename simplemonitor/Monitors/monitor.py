@@ -319,6 +319,10 @@ class Monitor:
             self.last_failure = arrow.utcnow()
             self.failures += 1
             self._state = MonitorState.FAILED
+        elif self.virtual_fail_count() > 1:
+            self._state = MonitorState.FAILED
+        elif self._state == MonitorState.SKIPPED:
+            self._state = MonitorState.OK
         self.success_count = 0
         self.tests_run += 1
         self.uptime_start = None
@@ -342,10 +346,14 @@ class Monitor:
     def record_skip(self, which_dep: Optional[str]) -> bool:
         """Record that we were skipped.
 
-        We pretend to have succeeded as we don't want notifications sent."""
+        Preserve any existing failure state so recovering dependencies do not
+        trigger duplicate failure alerts for already-failing monitors."""
         if which_dep is not None:
             # we were skipped because of a dependency
-            self.record_success()
+            if self.error_count == 0:
+                self.record_success()
+            else:
+                self.last_update = arrow.utcnow()
             self.skip_dep = which_dep
         self._state = MonitorState.SKIPPED
         return True

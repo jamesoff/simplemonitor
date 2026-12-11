@@ -679,3 +679,34 @@ class TestDescription(unittest.TestCase):
             a._describe_times(),
             f"any time except between 09:00 and 10:00 ({TZ_LOCAL}) on Thu, Fri, Sat, Sun",
         )
+
+
+class TestSkipAlerts(unittest.TestCase):
+    def test_no_duplicate_alert_after_dependency_skip(self):
+        a = alerter.Alerter({})
+        m = monitor.Monitor("ap")
+
+        m.record_fail("ap down")
+        self.assertEqual(a.should_alert(m), alerter.AlertType.FAILURE)
+
+        m.record_skip("switch")
+        self.assertEqual(a.should_alert(m), alerter.AlertType.NONE)
+
+        m.record_fail("ap still down")
+        self.assertEqual(a.should_alert(m), alerter.AlertType.NONE)
+
+        m.record_success("ap back up")
+        self.assertEqual(a.should_alert(m), alerter.AlertType.SUCCESS)
+
+    def test_recovery_alert_after_dependency_skip(self):
+        a = alerter.Alerter({})
+        m = monitor.Monitor("ap")
+
+        m.record_fail("ap down")
+        self.assertEqual(a.should_alert(m), alerter.AlertType.FAILURE)
+
+        m.record_skip("switch")
+        self.assertEqual(a.should_alert(m), alerter.AlertType.NONE)
+
+        m.record_success("ap back up")
+        self.assertEqual(a.should_alert(m), alerter.AlertType.SUCCESS)
