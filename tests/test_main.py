@@ -172,3 +172,42 @@ class TestDependencyLoop(unittest.TestCase):
         s.add_monitor("b", MonitorNull("b", config_options={}))
         self.assertTrue(s._verify_dep_chain("a"))
         self.assertTrue(s._verify_dep_chain("b"))
+
+
+class TestDependencyExecution(unittest.TestCase):
+    def test_dependency_fails_within_tolerance_skips_cleanly(self):
+        s = simplemonitor.SimpleMonitor("tests/monitor-empty.ini")
+        parent = MonitorFail("parent", config_options={"tolerance": "2"})
+        child = MonitorNull("child", config_options={"depend": "parent"})
+        grandchild = MonitorNull("grandchild", config_options={"depend": "child"})
+        s.add_monitor("parent", parent)
+        s.add_monitor("child", child)
+        s.add_monitor("grandchild", grandchild)
+
+        with self.assertLogs("simplemonitor", level="WARNING") as cm:
+            s.run_tests()
+
+        error_logs = [
+            msg for msg in cm.output if "No more monitors are runnable!" in msg
+        ]
+        self.assertEqual(error_logs, [])
+        self.assertTrue(child.skipped())
+        self.assertEqual(child.skip_dep, "parent")
+        self.assertTrue(grandchild.skipped())
+        self.assertEqual(grandchild.skip_dep, "child")
+
+    def test_dependency_recovers_dependent_runs_same_loop(self):
+        s = simplemonitor.SimpleMonitor("tests/monitor-empty.ini")
+        parent = MonitorFail("parent", config_options={"interval": "1"})
+        child = MonitorNull("child", config_options={"depend": "parent"})
+        s.add_monitor("parent", parent)
+        s.add_monitor("child", child)
+
+        # Loop 1: parent fails, child skipped
+        s.run_tests()
+        self.assertTrue(child.skipped())
+
+        # Loop 2: parent succeeds (interval=1 -> succeeds on second call), child should run
+        s.run_tests()
+        self.assertFalse(child.skipped())
+        self.assertTrue(child.ran_this_time)

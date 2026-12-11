@@ -588,8 +588,10 @@ class SimpleMonitor:
         self.reset_monitors()
 
         joblist = [k for (k, v) in self.monitors.items() if v.enabled]
+        failed_in_run = {k for (k, v) in self.monitors.items() if not v.enabled}
         while joblist:
-            new_joblist, skiplist = self._prepare_lists(joblist)
+            new_joblist, skiplist = self._prepare_lists(joblist, failed_in_run)
+            failed_in_run.update(skiplist)
             joblist = self.sort_joblist(joblist)
             with concurrent.futures.ThreadPoolExecutor(
                 max_workers=self._max_workers
@@ -607,31 +609,41 @@ class SimpleMonitor:
                         executor.submit(self._run_monitor, self.monitors[monitor])
                     ] = monitor
                 if len(future_to_monitor) == 0:
-                    module_logger.error("No more monitors are runnable!")
-                    return
+                    if not new_joblist:
+                        return
+                    if not skiplist:
+                        module_logger.warning("No more monitors are runnable!")
+                        return
                 for future in concurrent.futures.as_completed(future_to_monitor):
                     monitor = future_to_monitor[future]
                     try:
                         if future.result():
                             for monitor2 in joblist:
                                 self.monitors[monitor2].dependency_succeeded(monitor)
+                        else:
+                            failed_in_run.add(monitor)
                     except Exception:
+                        failed_in_run.add(monitor)
                         module_logger.exception(
                             "Exception for monitor %s during thread execution", monitor
                         )
             joblist = copy.copy(new_joblist)
 
-    def _prepare_lists(self, joblist: List[str]) -> Tuple[List[str], List[str]]:
-        failed = self._failed_monitors()
+    def _prepare_lists(
+        self, joblist: List[str], failed: Optional[set[str]] = None
+    ) -> Tuple[List[str], List[str]]:
+        failed_monitors = (
+            set(self._failed_monitors()) if failed is None else set(failed)
+        )
         module_logger.debug(
             "Starting loop with joblist %s and failed list %s",
             ", ".join(joblist),
-            ", ".join(failed),
+            ", ".join(failed_monitors),
         )
         new_joblist = []  # List[str]
         skiplist = []  # List[str]
         for monitor in joblist:
-            if monitor in failed:
+            if monitor in failed_monitors:
                 module_logger.error(
                     "Received a failed logger in the joblist: %s", monitor
                 )
@@ -653,7 +665,7 @@ class SimpleMonitor:
                 # this monitor has outstanding deps, put it on the new joblist for next loop
                 failed_deps = set(
                     self.monitors[monitor].remaining_dependencies
-                ).intersection(failed)
+                ).intersection(failed_monitors)
                 if len(failed_deps) > 0:
                     module_logger.warning(
                         "Monitor %s has failed dependencies %s, skipping",
