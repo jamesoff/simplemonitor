@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 import arrow
+from freezegun import freeze_time
 
 from simplemonitor.Monitors.compound import CompoundMonitor
 from simplemonitor.Monitors.monitor import Monitor, MonitorFail, MonitorNull
@@ -156,6 +157,64 @@ class TestMonitor(unittest.TestCase):
         self.assertEqual(
             m.state(), MonitorState.SKIPPED, "monitor did not report state correctly"
         )
+
+    def test_MonitorSkipPreservesFailureState(self):
+        m = Monitor("ap")
+        m.record_fail("down")
+        first_fail = m.first_failure_time()
+        self.assertEqual(m.error_count, 1)
+        self.assertEqual(m.virtual_fail_count(), 1)
+        self.assertEqual(m.failures, 1)
+
+        m.record_skip("switch")
+        self.assertTrue(m.skipped())
+        self.assertEqual(m.state(), MonitorState.SKIPPED)
+        self.assertEqual(m.skip_dep, "switch")
+        self.assertEqual(m.error_count, 1)
+        self.assertEqual(m.virtual_fail_count(), 1)
+        self.assertEqual(m.first_failure_time(), first_fail)
+        self.assertEqual(m.failures, 1)
+
+        m.record_fail("still down")
+        self.assertFalse(m.skipped())
+        self.assertEqual(m.state(), MonitorState.FAILED)
+        self.assertEqual(m.error_count, 2)
+        self.assertEqual(m.virtual_fail_count(), 2)
+        self.assertEqual(m.first_failure_time(), first_fail)
+        self.assertEqual(m.failures, 1)
+
+    def test_MonitorSkipThenRecover(self):
+        m = Monitor("ap")
+        m.record_fail("down")
+        m.record_skip("switch")
+        m.record_success("back up")
+        self.assertEqual(m.state(), MonitorState.OK)
+        self.assertTrue(m.all_better_now())
+        self.assertEqual(m.last_virtual_fail_count(), 1)
+
+    def test_MonitorSkipDoesNotRepeatRecoverCommand(self):
+        m = Monitor("ap", {"recover_command": "echo recover"})
+        with mock.patch(
+            "simplemonitor.Monitors.monitor.subprocess.Popen"
+        ) as mock_popen:
+            mock_popen.return_value.returncode = 0
+            m.record_fail("down")
+            m.attempt_recover()
+            self.assertEqual(mock_popen.call_count, 1)
+
+            m.record_skip("switch")
+            m.attempt_recover()
+            self.assertEqual(mock_popen.call_count, 1)
+
+    def test_MonitorSkipTracksUnavailableSeconds(self):
+        with freeze_time("2026-01-01 00:00:00"):
+            m = Monitor("ap")
+            m.record_fail("down")
+        with freeze_time("2026-01-01 00:01:00"):
+            m.record_skip("switch")
+        with freeze_time("2026-01-01 00:02:00"):
+            m.record_skip("switch")
+        self.assertEqual(m.unavailable_seconds, 120)
 
     def test_MonitorConfig(self):
         config_options = {
