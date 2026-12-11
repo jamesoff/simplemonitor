@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 import arrow
+from freezegun import freeze_time
 
 from simplemonitor.Monitors.compound import CompoundMonitor
 from simplemonitor.Monitors.monitor import Monitor, MonitorFail, MonitorNull
@@ -190,6 +191,30 @@ class TestMonitor(unittest.TestCase):
         self.assertEqual(m.state(), MonitorState.OK)
         self.assertTrue(m.all_better_now())
         self.assertEqual(m.last_virtual_fail_count(), 1)
+
+    def test_MonitorSkipDoesNotRepeatRecoverCommand(self):
+        m = Monitor("ap", {"recover_command": "echo recover"})
+        with mock.patch(
+            "simplemonitor.Monitors.monitor.subprocess.Popen"
+        ) as mock_popen:
+            mock_popen.return_value.returncode = 0
+            m.record_fail("down")
+            m.attempt_recover()
+            self.assertEqual(mock_popen.call_count, 1)
+
+            m.record_skip("switch")
+            m.attempt_recover()
+            self.assertEqual(mock_popen.call_count, 1)
+
+    def test_MonitorSkipTracksUnavailableSeconds(self):
+        with freeze_time("2026-01-01 00:00:00"):
+            m = Monitor("ap")
+            m.record_fail("down")
+        with freeze_time("2026-01-01 00:01:00"):
+            m.record_skip("switch")
+        with freeze_time("2026-01-01 00:02:00"):
+            m.record_skip("switch")
+        self.assertEqual(m.unavailable_seconds, 120)
 
     def test_MonitorConfig(self):
         config_options = {

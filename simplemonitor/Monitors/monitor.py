@@ -353,6 +353,7 @@ class Monitor:
             if self.error_count == 0:
                 self.record_success()
             else:
+                self._add_unavailable_seconds()
                 self.last_update = arrow.utcnow()
             self.skip_dep = which_dep
         self._state = MonitorState.SKIPPED
@@ -474,7 +475,7 @@ class Monitor:
         if self._recover_command is None:
             self.recover_info = ""
             return
-        if not self.first_failure():
+        if self.skipped() or not self.first_failure():
             return
 
         try:
