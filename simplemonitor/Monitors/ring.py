@@ -2,15 +2,12 @@
 Ring doorbell battery monitoring for SimpleMonitor
 """
 
-# mypy: ignore-errors
-# ^-- remove this once the ring-doorbell library issue is fixed
-
+import asyncio
 import json
 from pathlib import Path
-from typing import Optional, cast
+from typing import Any, Optional, Sequence, cast
 
 import ring_doorbell
-from oauthlib.oauth2.rfc6749.errors import MissingTokenError
 
 from ..Monitors.monitor import Monitor, register
 from ..version import VERSION
@@ -25,9 +22,6 @@ class MonitorRingDoorbell(Monitor):
     monitor_type = "ring_doorbell"
 
     def __init__(self, name: str, config_options: dict) -> None:
-        raise RuntimeError(
-            "RingDoorbell needs fixing; see https://github.com/jamesoff/simplemonitor/issues/1624"
-        )
         if "gap" not in config_options:
             config_options["gap"] = 21600  # 6 hours
         super().__init__(name, config_options)
@@ -46,8 +40,9 @@ class MonitorRingDoorbell(Monitor):
             str, self.get_config_option("password", required=True)
         )
         self.cache_file = Path(
-            self.get_config_option("cache_file", default=".ring_token.cache")
+            cast(str, self.get_config_option("cache_file", default=".ring_token.cache"))
         )
+        self._ring_auth: Optional[ring_doorbell.Auth] = None
         if self.cache_file.is_file():
             self.monitor_logger.info("Using token cache file for Ring")
             self._ring_auth = ring_doorbell.Auth(
@@ -56,39 +51,59 @@ class MonitorRingDoorbell(Monitor):
                 self._token_updated,
             )
         else:
-            self._ring_auth = ring_doorbell.Auth(
+            auth = ring_doorbell.Auth(
                 RING_USER_AGENT, token_updater=self._token_updated
             )
             try:
                 self.monitor_logger.info("Logging in to Ring")
-                self._ring_auth.fetch_token(self.ring_username, self.ring_password)
-            except MissingTokenError:
+                asyncio.run(self._async_fetch_token(auth))
+                self._ring_auth = auth
+            except ring_doorbell.Requires2FAError:
                 self.monitor_logger.critical("MFA logins are not supported")
-                self._ring_auth = None
-        self.ring = None  # type: Optional[ring_doorbell.Ring]
+            except ring_doorbell.AuthenticationError as err:
+                self.monitor_logger.critical("Failed to log in to Ring: %s", err)
+        self.ring: Optional[ring_doorbell.Ring] = None
 
-    def _token_updated(self, token: str) -> None:
+    async def _async_fetch_token(self, auth: ring_doorbell.Auth) -> None:
+        try:
+            await auth.async_fetch_token(self.ring_username, self.ring_password)
+        finally:
+            await auth.async_close()
+
+    async def _async_update_ring(
+        self, auth: ring_doorbell.Auth, ring: ring_doorbell.Ring
+    ) -> None:
+        try:
+            await ring.async_update_data()
+        finally:
+            await auth.async_close()
+
+    def _token_updated(self, token: dict[str, Any]) -> None:
         self.cache_file.write_text(json.dumps(token))
 
     def run_test(self) -> bool:
+        if self._ring_auth is None:
+            return self.record_fail("Not authenticated with Ring")
         if self.ring is None:
             self.ring = ring_doorbell.Ring(self._ring_auth)
-        self.ring.update_data()
+        try:
+            asyncio.run(self._async_update_ring(self._ring_auth, self.ring))
+        except ring_doorbell.RingError as err:
+            return self.record_fail(f"Ring error: {err}")
         devices = self.ring.devices()
-        # doorbots are doorbells owned by this account
-        # authorized_doorbots are ones shared with this account
-        # the device of interest could be in either depending on how the API
-        # user we're configured with relates to it
+        # doorbells combines owned doorbots and shared authorized_doorbots
         if self.device_type == "doorbell":
-            doorbells = devices["authorized_doorbots"]
-            doorbells.extend(devices["doorbots"])
+            doorbells: Sequence[ring_doorbell.RingDoorBell] = devices.doorbells
         elif self.device_type == "camera":
-            doorbells = devices.get("authorized_stickup_cams", [])
-            doorbells.extend(devices["stickup_cams"])
+            doorbells = devices.stickup_cams
         else:
             return self.record_fail(f"Unknown device type {self.device_type}")
         for doorbell in doorbells:
             if doorbell.name == self.device_name:
+                if doorbell.battery_life is None:
+                    return self.record_fail(
+                        f"No battery level reported for {self.device_name}"
+                    )
                 battery = int(doorbell.battery_life)
                 if battery < self.minimum_battery:
                     return self.record_fail(
