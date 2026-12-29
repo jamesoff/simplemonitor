@@ -6,7 +6,7 @@ license = "BSD-3-Clause"
 authors = [
   {name = "James Seward", email = "james@jamesoff.net"},
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 readme = "README.md"
 classifiers = [
   "Development Status :: 5 - Production/Stable",
@@ -29,7 +29,7 @@ winmonitor = "simplemonitor.winmonitor:main"
 [project.urls]
 homepage = "https://github.com/jamesoff/simplemonitor"
 repository = "https://github.com/jamesoff/simplemonitor"
-documentation = "http://jamesoff.github.io/simplemonitor/"
+documentation = "https://simplemonitor.readthedocs.io/"
 
 [tool.poetry]
 requires-poetry = ">=2.0"
@@ -39,7 +39,7 @@ include = [
 ]
 
 [tool.poetry.dependencies]
-python = "^3.10.0"
+python = "^3.11.0"
 arrow = ">=0.17,<1.5"
 boto3 = "^1.15.16"
 colorlog = ">=4.4"
