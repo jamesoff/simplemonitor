@@ -18,6 +18,19 @@ Requires Python >= 3.11.
 
 See https://simplemonitor.readthedocs.io/en/latest/
 
+# Issues
+
+https://todo.sr.ht/~jamesoff/simplemonitor
+
+# Contributing
+
+See https://git-send-email.io/ for a tutorial, and send patchsets to
+<~jamesoff/simplemonitor-patches@lists.sr.ht> or <james@jamesoff.net>
+
+# Security
+
+Please contact <james@jamesoff.net> or @jamesoff@mastodon.jamesoff.net
+
 # AI Policy
 
 AI/LLM/Agent contributions are not desired nor accepted. This includes use of
