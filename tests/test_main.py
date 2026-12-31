@@ -157,6 +157,25 @@ class TestFailedLogic(unittest.TestCase):
         failed = s._failed_monitors()
         self.assertListEqual([], failed)
 
+    def test_failed_within_tolerance_skips_dependents(self):
+        s = simplemonitor.SimpleMonitor("tests/monitor-empty.ini")
+        parent = MonitorFail("network", config_options={"tolerance": "2"})
+        child = MonitorNull("service", config_options={"depend": "network"})
+        s.add_monitor("network", parent)
+        s.add_monitor("service", child)
+        with self.assertLogs("simplemonitor", level="ERROR") as logs:
+            # Log a sentinel so assertLogs passes when no real error is emitted
+            simplemonitor.module_logger.error("sentinel")
+            s.run_tests()
+        self.assertFalse(
+            any("No more monitors are runnable!" in msg for msg in logs.output),
+            f"Unexpected runnable error: {logs.output}",
+        )
+        self.assertEqual(parent.error_count, 1)
+        self.assertEqual(parent.virtual_fail_count(), 0)
+        self.assertTrue(child.skipped())
+        self.assertEqual(child.skip_dep, "network")
+
 
 class TestDependencyLoop(unittest.TestCase):
     def test_loop(self):

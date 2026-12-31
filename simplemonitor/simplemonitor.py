@@ -536,11 +536,13 @@ class SimpleMonitor:
     def _failed_monitors(self) -> List[str]:
         """Return a list of the currently-failed monitors.
 
-        Includes monitors which are disabled."""
+        Includes monitors which are disabled or failed within tolerance."""
         failed = [
             key
             for key, monitor in self.monitors.items()
-            if monitor.state() == MonitorState.FAILED or not monitor.enabled
+            if monitor.state() == MonitorState.FAILED
+            or monitor.error_count > 0
+            or not monitor.enabled
         ]
         return failed
 
@@ -607,7 +609,8 @@ class SimpleMonitor:
                         executor.submit(self._run_monitor, self.monitors[monitor])
                     ] = monitor
                 if len(future_to_monitor) == 0:
-                    module_logger.error("No more monitors are runnable!")
+                    if new_joblist:
+                        module_logger.error("No more monitors are runnable!")
                     return
                 for future in concurrent.futures.as_completed(future_to_monitor):
                     monitor = future_to_monitor[future]
