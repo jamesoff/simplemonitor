@@ -17,7 +17,7 @@ class EnvironmentAwareConfigParser(ConfigParser):
         kwargs["interpolation"] = EnvironmentAwareInterpolation()
         ConfigParser.__init__(self, *args, **kwargs)
 
-    def read(self, filenames: Any, encoding: Optional[str] = None) -> List[AnyStr]:
+    def read(self, filenames: Any, encoding: Optional[str] = None) -> List[AnyStr]: # type: ignore
         """Load a config file and do environment variable interpolation on the section names."""
         result = ConfigParser.read(self, filenames, encoding)
         for section in self.sections():
