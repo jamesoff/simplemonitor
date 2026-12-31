@@ -41,7 +41,7 @@ lacks complex features that can make things like Nagios, OpenNMS and Zenoss
 overkill for a small business or home network. Remote monitor instances can
 send their results back to a central location.
 
-SimpleMonitor supports Python 3.6.2 and higher on Windows, Linux and FreeBSD.
+SimpleMonitor supports Python 3.11 and higher on Windows, Linux and FreeBSD.
 
 To get started, see :ref:`Installation`.
 
@@ -120,8 +120,8 @@ SimpleMonitor is released under the BSD Licence.
 Contact
 =======
 
-* Open an issue or start a discussion on `GitHub <https://github.com/jamesoff/simplemonitor>`_
-* Twitter: `@jamesoff <https://twitter.com/jamesoff>`_
+* Open an issue or start a discussion on `SourceHut <https://todo.sr.ht/~jamesoff/simplemonitor>`_
+* Mastodon: `@jamesoff@mastodon.jamesoff.net <https://mastodon.jamesoff.net/@jamesoff>`_
 * Email: james at jamesoff dot net
 
 Indices and tables
