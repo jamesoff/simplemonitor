@@ -3,7 +3,7 @@
 import os
 import re
 from configparser import BasicInterpolation, ConfigParser
-from typing import Any, List, Optional
+from typing import Any, AnyStr, List, Optional
 
 
 class EnvironmentAwareConfigParser(ConfigParser):
@@ -14,19 +14,17 @@ class EnvironmentAwareConfigParser(ConfigParser):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         """Init with our specific interpolation class (for Python 3)"""
-        interpolation = EnvironmentAwareInterpolation()
-        kwargs["interpolation"] = interpolation
+        kwargs["interpolation"] = EnvironmentAwareInterpolation()
         ConfigParser.__init__(self, *args, **kwargs)
 
-    def read(self, filenames: Any, encoding: Optional[str] = None) -> List[str]:
+    def read(self, filenames: Any, encoding: Optional[str] = None) -> List[AnyStr]:
         """Load a config file and do environment variable interpolation on the section names."""
-        result = ConfigParser.read(self, filenames)
+        result = ConfigParser.read(self, filenames, encoding)
         for section in self.sections():
             original_section = section
             matches = self.r.search(section)
             while matches:
-                env_key = matches.group(1)
-                if env_key in os.environ:
+                if (env_key := matches.group(1)) in os.environ:
                     section = section.replace(matches.group(0), os.environ[env_key])
                 else:
                     raise ValueError(
@@ -54,8 +52,7 @@ class EnvironmentAwareInterpolation(BasicInterpolation):
         matches = self.r.search(value)
         old_value = value
         while matches:
-            env_key = matches.group(1)
-            if env_key in os.environ:
+            if (env_key := matches.group(1)) in os.environ:
                 value = value.replace(matches.group(0), os.environ[env_key])
             else:
                 raise ValueError(
